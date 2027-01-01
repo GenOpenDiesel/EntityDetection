@@ -20,12 +20,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Copyright 2016 Max Lee (https://github.com/Phoenix616/)
@@ -47,11 +47,11 @@ public class EntityDetection extends JavaPlugin {
 
     private LanguageManager lang;
 
-    private EntitySearch currentSearch;
+    private volatile EntitySearch currentSearch;
 
-    private Map<SearchType, SearchResult<?>> results = new HashMap<>();
-    private Map<String, SearchResult<?>> customResults = new HashMap<>();
-    private Map<String, SearchResult<?>> lastResultViewed = new HashMap<>();
+    private Map<SearchType, SearchResult<?>> results = new ConcurrentHashMap<>();
+    private Map<String, SearchResult<?>> customResults = new ConcurrentHashMap<>();
+    private Map<String, SearchResult<?>> lastResultViewed = new ConcurrentHashMap<>();
 
     public PlatformScheduler getScheduler() {
         return scheduler;
@@ -76,21 +76,28 @@ public class EntityDetection extends JavaPlugin {
         return MineDown.parse(getRawMessage(sender, key, replacements));
     }
 
-    public boolean startSearch(EntitySearch search) {
+    public synchronized boolean startSearch(EntitySearch search) {
         if(currentSearch != null && currentSearch.isRunning()) {
             return false;
         }
         currentSearch = search;
-        search.start();
-        return true;
+        try {
+            search.start();
+            return true;
+        } catch (RuntimeException | LinkageError error) {
+            search.stop(search.getOwner());
+            clearCurrentSearch(search);
+            throw error;
+        }
     }
 
-    public boolean stopSearch(String stopper) {
+    public synchronized boolean stopSearch(String stopper) {
         if(currentSearch == null || !currentSearch.isRunning()) {
             return false;
         }
-        currentSearch.stop(stopper);
-        clearCurrentSearch();
+        EntitySearch stopped = currentSearch;
+        currentSearch = null;
+        stopped.stop(stopper);
         return true;
     }
 
@@ -103,8 +110,14 @@ public class EntityDetection extends JavaPlugin {
         }
     }
 
-    public void clearCurrentSearch() {
-        currentSearch = null;
+    /**
+     * Release the search lock, but only if it is still held by the given search.
+     * A search that was stopped must not clear the lock of the one started after it.
+     */
+    public synchronized void clearCurrentSearch(EntitySearch search) {
+        if (currentSearch == search) {
+            currentSearch = null;
+        }
     }
 
     public EntitySearch getCurrentSearch() {

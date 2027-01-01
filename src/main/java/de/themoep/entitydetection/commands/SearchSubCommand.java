@@ -155,7 +155,9 @@ public class SearchSubCommand extends SubCommand {
             search.setType(SearchType.MONSTER);
         }
         if(!getPlugin().startSearch(search)) {
-            sender.sendMessage(ChatColor.YELLOW + search.getOwner() + ChatColor.RED + " already started a search!");
+            EntitySearch active = getPlugin().getCurrentSearch();
+            sender.sendMessage(ChatColor.YELLOW + (active == null ? "Someone" : active.getOwner()) + ChatColor.RED
+                    + " already started a search! Use /detect stop to cancel it.");
         }
         return true;
     }

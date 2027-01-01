@@ -29,8 +29,8 @@ public class StopSubCommand extends SubCommand {
 
     @Override
     public boolean execute(CommandSender sender, String[] args) {
-        if(getPlugin().stopSearch(sender.getName())) {
-            EntitySearch search = getPlugin().getCurrentSearch();
+        EntitySearch search = getPlugin().getCurrentSearch();
+        if(search != null && getPlugin().stopSearch(sender.getName())) {
             sender.sendMessage(ChatColor.YELLOW + "Stopped " + search.getType().toString() + " search by " + search.getOwner() + " after " + search.getDuration() + "s!" );
         } else {
             sender.sendMessage(ChatColor.RED + "There is no search running currently.");
